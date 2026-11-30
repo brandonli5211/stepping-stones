@@ -1,0 +1,16 @@
+Stepping Stones
+Copyright (c) 2026 Stepping Stones team (TOo BAD)
+
+This project's own code is licensed under the MIT License (see LICENSE).
+
+Third-party data
+----------------
+The call recordings and transcripts under sample/ are from the
+HarperValleyBank corpus by Gridspace and Stanford, licensed under
+CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+
+Wu, M., Nafziger, J., Scodary, A., & Maas, A. (2020).
+HarperValleyBank: A Domain-Specific Spoken Dialog Corpus. arXiv:2010.13929.
+
+Dependencies are used under their own licenses and are not relicensed
+by this project.
