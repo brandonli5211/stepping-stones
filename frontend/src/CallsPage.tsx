@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { PageHeader, ScoreRing, StateMessage, StatusLegend, Stone } from "./components/pieces";
 import { Card, CardContent } from "./components/ui/card";
-import { fetchCalls } from "./api.js";
+import { fetchCalls } from "./api";
 
 const CALL_TYPES = [
   ["transfer_money", "Transfer money"], ["check_balance", "Check balance"],
