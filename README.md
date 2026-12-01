@@ -256,92 +256,32 @@ Each screen folder (`callDetail/`, `progress/`, `procedures/`) uses the same fil
 - Backend: `uv run test` (pytest, `backend/tests/`).
 - Frontend: `npm test` (Vitest + Testing Library) and `npm run lint` (`tsc --noEmit`).
 
-## How to fill in your section
+## User guide
 
-Four sections below are blank on purpose. Each one has a suggested owner. Claim yours, edit only that section, and open a pull request.
+**Persona: Jonathan, contact-centre agent.** After his calls, he wants to know which required steps he got wrong and what to do differently next time.
 
-1. On GitHub, open `README.md`, click the pencil, and choose **Create a new branch**.
-2. Name the branch `docs/readme-<section>` (for example `docs/readme-features`).
-3. Replace the suggestion under your section with a few short sentences. Put your name on the owner line.
-4. Open a pull request titled `README: <section>` and ask one teammate to review it.
+1. **My calls:** this week's completion rate and every recent call, with a stone per step (completed, missed, wrong, under review). Filter by call type or **Has missed steps**, and select a call to open it.
+2. **Call review:** the call's score and band (On track, Getting there, Focus here), each required step with the points it cost, and the transcript turn that proves it. Select a step to see a coaching tip under **This step**.
+3. **Progress:** completion for each of the last 8 weeks, by call type, and the **Steps you skip most**.
+4. **Procedures:** the required steps for each call type, to review before a call.
 
----
 
-## What it is
-
-**Suggested owner:** Anton 
-
-Stepping Stones is a post-call coaching tool for contact-centre agents. Feedback today usually comes late, is vague, and is based on only a small sample of calls, so agents rarely learn exactly what to change. A polite call, even one the customer rates 10/10, can still skip required steps, so customer scores alone don’t show whether an agent followed the process. Stepping Stones checks each call’s transcript against a template for its task type and shows which required steps the agent completed, which they missed, and an overall score. It helps new hires learn the process, current agents see their progress over time, and coaches focus on specific gaps. It runs after the transcript exists and before the agent’s next shift, not live during the call.
-
-## Features
-
-**Owner:** Diego
-
-**First version**
-
-- **Templates:** an ordered list of required steps for 1–3 HarperValleyBank task types, starting with Transfer money and Replace card.
-- **Post-call review:** for one call, which required steps the agent completed, which they missed, a flag for each missed step, and a score.
-- **Procedures:** the steps each task type expects, so agents can check them before their next call.
-- **Progress:** an agent's step-completion rate week over week, and the steps they skip most.
-- **Calls:** loaded from the HarperValleyBank transcripts.
-
-**Later**
-
-- A peer example for a missed step, taken from another call where the step was done.
-- Weighted steps, so missing a key step costs more than missing a courtesy step.
-- Branching calls, where the required steps depend on what the caller asks for.
-- Better detection of whether a step was done.
-
-**Worked score.** The score is the number of required steps completed divided by the number of required steps. In the replace-card example, the agent greets the caller, collects the card type and closes the call, but never says the new card was ordered. That is 3 of 4 steps, so the score is 75%, in the Getting there band (60–84).
-
-## Dataset
-
-**Owner:** Ozan
-
-The calls come from [HarperValleyBank](https://github.com/cricketclub/gridspace-stanford-harper-valley). It has 1,446 phone calls (about 23 hours) to a made-up bank. **The calls are role-play:** each caller is given a task, such as moving money or replacing a card, and acts it out with an agent. They are not real customers. There are eight task types: check balance, transfer money, replace card, order checks, pay bill, reset password, schedule appointment, and get branch hours.
-
-**What HarperValleyBank gives us,** in two JSON files per call:
-
-- `transcript/<id>.json`: every turn, with who spoke (agent or caller), the human-corrected text and the speech-recognition text, and when each turn starts.
-- `metadata/<id>.json`: the agent's name and id, the call times, the task the caller was given (`tasks`, what the caller asked for), and what the agent logged in the bank's form (`agent.responses`).
-
-It does not say which required steps the agent did, missed, or got wrong, and it has no scores.
-
-**What we add:**
-
-- A template for each task type ([docs/procedures/schema3](docs/procedures/schema3)): the required steps, their points, and how each one is checked.
-- Hand-labelled step results for 48 demo calls in [sample/demo_48/results.csv](sample/demo_48/results.csv), next to the matching HarperValleyBank files. Each row gives one call's type, a demo date and time, and the steps that were missed or done wrong. Every other step counts as completed. These are made-up results so the screens have data in Sprint 1. The model analyser replaces them later. The app works out scores and percentages from these step results. None are typed in.
-- Demo dates: the dataset's calls are from 2020, so the demo calls get dates in the eight weeks before the demo.
-
-Load the demo data with `uv run python -m app.load_calls ../sample/demo_48 --demo-results`, then `uv run apply-demo-results ../sample/demo_48/results.csv` (see [Backend on the host](#backend-on-the-host-optional)).
 
 **Citation and license.** HarperValleyBank is released under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The transcript and metadata files under `sample/` are a subset of it.
 
 > Mike Wu, Jonathan Nafziger, Anthony Scodary, and Andrew Maas. 2020. *HarperValleyBank: A Domain-Specific Spoken Dialog Corpus.* arXiv:2010.13929. https://arxiv.org/abs/2010.13929
 
-## How we work
 
-**Owner:** Ozan
 
-- **Branches:** `type/issue-number-short-name`, for example `feat/22-app-shell` or `docs/readme-dataset`. Types: `feat`, `fix`, `docs`, `chore`.
-- **Pull requests:** one issue per PR. Put `Closes #<issue number>` in the description so the issue closes when the PR merges. For a page, add a screenshot next to its Figma frame.
-- **Reviews:** at least one teammate approves every PR before it merges. Nobody merges their own PR without a review.
-- **Board:** a ticket moves Backlog → Ready → In progress → In review → Done. Move it to In progress when you start, In review when the PR is open, and Done when it merges.
-- **Questions:** ask in the team group chat. If it's about a specific ticket, comment on the issue so the answer stays with the work.
+## Team
 
----
-
-## Contributors
-
-Add your focus on the same pull request as your section.
-
-| Name | Focus | GitHub |
+| Name | Built | GitHub |
 | --- | --- | --- |
-| Brandon | TBA| [@brandonli5211](https://github.com/brandonli5211) |
-| Diego | Frontend: Procedures | [@DiegoFigarella](https://github.com/DiegoFigarella) |
-| Ozan | TBA | [@ozantimur](https://github.com/ozantimur) |
-| Anton | TBA | [@thlasagna](https://github.com/thlasagna) |
-| Tugra | TBA | [@TroubleVaser](https://github.com/TroubleVaser) |
+| Brandon Li | Backend foundation (uv, Alembic, PostgreSQL 18), Clean Architecture setup, Spec Kit constitution, call detail step panel | [@brandonli5211](https://github.com/brandonli5211) |
+| Diego Figarella | OpenAI evaluator and template scoring, Procedures page, My calls UI | [@DiegoFigarella](https://github.com/DiegoFigarella) |
+| Ozan Timur | Dataset and demo data, `/calls`, `/progress` and analyze API, Progress screen, licensing | [@ozantimur](https://github.com/ozantimur) |
+| Anton Olenin | Call detail page (presenter, view model, transcript, score panel) and its routing | [@thlasagna](https://github.com/thlasagna) |
+| Tugra Canbaz | App shell, navigation and shared UI components (TypeScript, Tailwind, shadcn/ui) | [@TroubleVaser](https://github.com/TroubleVaser) |
 
 ## Links
 
