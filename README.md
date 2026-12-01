@@ -122,28 +122,13 @@ docker compose run --rm -v ./sample:/sample backend uv run apply-demo-results /s
 
 Calls already in the database are skipped.
 
-### 3. Set the demo date (optional)
-
-The demo calls are dated 18 Aug to 9 Oct 2026. The backend's notion of "today" comes from `DEMO_TODAY`, an ISO 8601 date-time with a UTC offset (`2026-10-09T17:00:00-04:00`). When it is unset, the system clock is used, and "this week" may contain no calls.
-
-`docker-compose.yml` does not pass `DEMO_TODAY` to the backend. To set it with Compose, create a `compose.demo.yml` file:
-
-```yaml
-services:
-  backend:
-    environment:
-      DEMO_TODAY: "2026-10-09T17:00:00-04:00"
-```
-
-and start the stack with `docker compose -f docker-compose.yml -f compose.demo.yml up -d`.
-
-### 4. Evaluate calls with the model (optional)
+### 3. Evaluate calls with the model (optional)
 
 ```bash
 docker compose run --rm -e OPENAI_API_KEY=sk-... backend uv run analyze --call-id 12
 ```
 
-`analyze` takes exactly one of `--call-id ID`, `--call-type TYPE` or `--all`. `--force` replaces an existing result.  `OPENAI_BASE_URL` overrides the API address. The JSON in `backend/tests/fixtures/openai_decisions/` is test data and is never loaded into PostgreSQL.
+`analyze` takes  one of `--call-id ID`, `--call-type TYPE` or `--all`. `--force` replaces an existing result.  `OPENAI_BASE_URL` overrides the API address. The JSON in `backend/tests/fixtures/openai_decisions/` is test data and is never loaded into PostgreSQL.
 
 ### Configuration
 
@@ -267,12 +252,6 @@ Each screen folder (`callDetail/`, `progress/`, `procedures/`) uses the same fil
 
 
 
-**Citation and license.** HarperValleyBank is released under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The transcript and metadata files under `sample/` are a subset of it.
-
-> Mike Wu, Jonathan Nafziger, Anthony Scodary, and Andrew Maas. 2020. *HarperValleyBank: A Domain-Specific Spoken Dialog Corpus.* arXiv:2010.13929. https://arxiv.org/abs/2010.13929
-
-
-
 ## Team
 
 | Name | Built | GitHub |
@@ -288,3 +267,9 @@ Each screen folder (`callDetail/`, `progress/`, `procedures/`) uses the same fil
 - Team repo: https://github.com/brandonli5211/stepping-stones
 - Figma: [Stepping Stones — UI Mockup](https://www.figma.com/design/tgQYPY631Tg5njDsoBYGNJ/Stepping-Stones-%E2%80%94-UI-Mockup?node-id=12-99)
 - Dataset: https://github.com/cricketclub/gridspace-stanford-harper-valley
+
+
+
+**Citation and license.** HarperValleyBank is released under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The transcript and metadata files under `sample/` are a subset of it.
+
+> Mike Wu, Jonathan Nafziger, Anthony Scodary, and Andrew Maas. 2020. *HarperValleyBank: A Domain-Specific Spoken Dialog Corpus.* arXiv:2010.13929. https://arxiv.org/abs/2010.13929
