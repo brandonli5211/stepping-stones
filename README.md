@@ -164,16 +164,81 @@ Other frontend settings (in `.env` for Compose, or in your shell):
 
 Frontend checks: `npm test` runs the unit tests and `npm run lint` type-checks the code.
 
-## Project structure
+## Code architecture
+
+The repository is split by deployable part (backend, frontend), and each part is organised by Clean Architecture layers.
+
+### Repository layout
 
 ```
-backend/             FastAPI app (health check today)
-frontend/            React app (health check today)
-docs/SETUP.md        How to run it, and port conflicts
-docker-compose.yml   Postgres + API + UI
+backend/                 FastAPI service, Python 3.12, managed with uv
+  app/
+    domain/              entities and pure rules
+    application/         use cases + ports.py
+    adapters/            http/ · persistence/ · llm/ · files/ · command/
+    infrastructure/      composition, settings, clock, CLI commands
+    main.py              FastAPI app; registers the routers
+    models.py            SQLAlchemy table mappings (used by adapters/persistence)
+    call_parse.py        parses one HarperValleyBank call
+    load_calls.py        CLI: loads transcripts and metadata into PostgreSQL
+  alembic/versions/      schema migrations (001_… to 004_…)
+  tests/                 pytest suite, one test_<module>.py per module
+  pyproject.toml, uv.lock
+frontend/                React + TypeScript app, managed with npm
+  src/
+    callDetail/          call detail screen (layered, see below)
+    progress/            progress screen (layered)
+    procedures/          procedures screen (layered)
+    CallsPage.tsx        My calls screen
+    App.tsx              shell: menu, routing between screens
+    domain.ts            shared types and constants (statuses, screens, menu)
+    application.ts       resolveShellView use case, ApiGateway port, ApiError
+    gateway.ts           ApiGateway adapter (HTTP or sample data)
+    components/          shared UI pieces; components/ui/ holds shadcn/ui primitives
+docs/procedures/schema3/ one JSON procedure per call type, plus _common.json
+sample/                  HarperValleyBank subsets: calls_sample_56/, demo_48/ (+ results.csv)
+specs/                   Spec Kit features: spec.md, plan.md, tasks.md per feature
+.specify/                Spec Kit configuration and the project constitution
+docker-compose.yml       db, backend and frontend services
 ```
 
-Templates, the step checker, and the real coaching screens are not in this starter yet.
+`models.py`, `call_parse.py` and `load_calls.py` are outdated from the layered layout and sit directly under `app/`.
+
+### Frontend screen structure
+
+Each screen folder (`callDetail/`, `progress/`, `procedures/`) uses the same files:
+
+| File | Layer | Role |
+| --- | --- | --- |
+| `entities.ts` | Domain | Types and rules for the screen |
+| `inputData.ts`, `inputBoundary.ts` | Application | What a controller may request |
+| `interactor.ts` | Application | The use case |
+| `outputData.ts`, `outputBoundary.ts` | Application | What the use case hands to a presenter |
+| `dataAccess.ts` | Application | Port for loading data |
+| `api.ts` | Adapter | Implements `dataAccess` over HTTP and maps the API's JSON |
+| `controller.ts`, `presenter.ts`, `viewModel.ts` | Adapter | Turn user input into requests and results into display values |
+| `compose.ts` | Composition | Wires the pieces together |
+| `<Screen>Page.tsx`, `parts.tsx` | UI | React components; render the view model only |
+
+`callDetail/layering.test.ts` checks that inner files do not import outer ones.
+
+### Naming conventions
+
+| Item | Convention | Example |
+| --- | --- | --- |
+| Python modules and tests | `snake_case`; tests as `tests/test_<module>.py` | `application/list_calls.py`, `tests/test_list_calls.py` |
+| TypeScript modules | `camelCase` | `viewModel.ts`, `gateway.ts` |
+| React components | `PascalCase` | `CallDetailPage.tsx` |
+| Frontend tests | Next to the file they test, `<file>.test.ts(x)` | `interactor.test.ts` |
+| Alembic migrations | `NNN_description.py` | `002_create_call_tables.py` |
+| Procedures | One file per call type, `snake_case` | `transfer_money.json` |
+| Spec Kit features | `specs/NNN-short-name/` | `specs/002-app-shell/` |
+| Git branches | `type/issue-number-short-name`; types `feat`, `fix`, `docs`, `chore` | `docs/67-redo-readme` |
+
+### Tests
+
+- Backend: `uv run test` (pytest, `backend/tests/`).
+- Frontend: `npm test` (Vitest + Testing Library) and `npm run lint` (`tsc --noEmit`).
 
 ## How to fill in your section
 
