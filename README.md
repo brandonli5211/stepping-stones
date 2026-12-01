@@ -75,15 +75,18 @@ The frontend follows the same split per screen (`callDetail/`, `progress/`, `pro
 
 ## Setup and run
 
+The stack runs locally with Docker Compose.
+
 ### Prerequisites
 
-| Tool | Needed for | Install |
+| Tool | Needed for | Required |
 | --- | --- | --- |
-| [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or Docker Engine + Compose v2) | Running the full stack | Required |
-| [uv](https://docs.astral.sh/uv/) 0.11.32 | Backend install, migrate, and tests on the host | Optional if you only use Compose |
-| Node.js 20+ / npm | Frontend install outside Compose | Optional if you only use Compose |
+| [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or Docker Engine + Compose v2) | Running the stack | Yes |
+| [uv](https://docs.astral.sh/uv/) 0.11.32 | Backend commands on the host | Only outside Docker |
+| Node.js 20+ and npm | Frontend commands on the host | Only outside Docker |
+| OpenAI API key | `uv run analyze` | Only to evaluate calls |
 
-### Run the stack (recommended)
+### 1. Start the stack
 
 ```bash
 git clone https://github.com/brandonli5211/stepping-stones.git
@@ -91,82 +94,95 @@ cd stepping-stones
 docker compose up --build
 ```
 
-The first build takes a few minutes. Compose brings up PostgreSQL 18, starts the API with `uv run serve`, and starts the React app with npm.
+The backend container applies the Alembic migrations (`uv run migrate`) and then starts the API (`uv run serve`). The frontend container runs `npm install` and then the Vite dev server.
 
-| Service | URL |
+| Service | Address |
 | --- | --- |
-| App | http://localhost:5173 |
-| API docs | http://localhost:8000/docs |
-| Postgres | `localhost:5432` |
-
-Open the app. You should see **Stepping Stones** and **Backend health: ok (database: connected)**.
-
-Handy Compose commands:
+| Web app | http://localhost:5173 |
+| API (OpenAPI docs) | http://localhost:8000/docs |
+| Health check | http://localhost:8000/api/health → `{"status":"ok","database":"connected"}` |
+| PostgreSQL | `localhost:5432` |
 
 ```bash
-docker compose up -d --build     # background
+docker compose up -d --build     # run in the background
 docker compose logs -f backend   # follow API logs
-docker compose down              # stop
+docker compose down              # stop (data stays in the pg18 volume)
 ```
 
-If port 8000 or 5432 is already taken, copy `.env.example` to `.env` and set `BACKEND_PORT` or `POSTGRES_PORT`. Details are in [docs/SETUP.md](docs/SETUP.md).
+If port 8000 or 5432 is taken, copy `.env.example` to `.env` and set `BACKEND_PORT` or `POSTGRES_PORT`. See [docs/SETUP.md](docs/SETUP.md).
 
-### Backend on the host (optional)
+### 2. Load the demo data
 
-Use this when you want to install, migrate, or test the API without going through the frontend container. From `backend/`:
+A fresh database has no calls. To load the 48 demo calls and their step results, run these from the repository root while the stack is running:
 
 ```bash
-uv sync                  # install from backend/uv.lock
-uv run migrate           # apply starting schema (creates app_meta)
+docker compose run --rm -v ./sample:/sample backend uv run python -m app.load_calls /sample/demo_48 --demo-results
+docker compose run --rm -v ./sample:/sample backend uv run apply-demo-results /sample/demo_48/results.csv --rules-dir /docs/procedures/schema3
+```
+
+Calls already in the database are skipped.
+
+### 3. Set the demo date (optional)
+
+The demo calls are dated 18 Aug to 9 Oct 2026. The backend's notion of "today" comes from `DEMO_TODAY`, an ISO 8601 date-time with a UTC offset (`2026-10-09T17:00:00-04:00`). When it is unset, the system clock is used, and "this week" may contain no calls.
+
+`docker-compose.yml` does not pass `DEMO_TODAY` to the backend. To set it with Compose, create a `compose.demo.yml` file:
+
+```yaml
+services:
+  backend:
+    environment:
+      DEMO_TODAY: "2026-10-09T17:00:00-04:00"
+```
+
+and start the stack with `docker compose -f docker-compose.yml -f compose.demo.yml up -d`.
+
+### 4. Evaluate calls with the model (optional)
+
+```bash
+docker compose run --rm -e OPENAI_API_KEY=sk-... backend uv run analyze --call-id 12
+```
+
+`analyze` takes exactly one of `--call-id ID`, `--call-type TYPE` or `--all`. `--force` replaces an existing result.  `OPENAI_BASE_URL` overrides the API address. The JSON in `backend/tests/fixtures/openai_decisions/` is test data and is never loaded into PostgreSQL.
+
+### Configuration
+
+| Variable | Used by | Default | Effect |
+| --- | --- | --- | --- |
+| `BACKEND_PORT`, `POSTGRES_PORT` | Compose | `8000`, `5432` | Host ports |
+| `DATABASE_URL` | Backend | Set by Compose | PostgreSQL connection |
+| `DEMO_TODAY` | Backend | unset (system clock) | Fixed "today" for the demo |
+| `OPENAI_API_KEY`, `OPENAI_BASE_URL` | `uv run analyze` | unset, `https://api.openai.com` | Evaluator model access |
+| `OLLAMA_HOST`, `OLLAMA_MODEL` | `POST /calls/{id}` | `http://host.docker.internal:11434`, `deepseek-r1:8b` | Ollama model access |
+| `VITE_API_URL` | Frontend | `http://localhost:8000` | API address |
+| `VITE_SAMPLE_DATA` | Frontend | `false` | `true` serves example responses from `src/gateway.ts` |
+| `VITE_AGENT_NAME`, `VITE_AGENT_ROLE` | Frontend | unset ("Agent") | Name and role in the menu |
+
+### Running parts on the host (optional)
+
+Backend, from `backend/`:
+
+```bash
+uv sync                  # install from uv.lock (uv sync --frozen fails if the lock is stale)
+uv run migrate           # apply all Alembic migrations; safe to re-run
 uv run serve             # API on http://localhost:8000
-uv run test              # backend tests
-uv run analyze --call-id 123  # score one completed call with OpenAI Decisions
+uv run test              # pytest
 ```
 
-`uv sync` installs the locked set in `backend/uv.lock`. `uv sync --frozen` exits non-zero when that lock is missing or no longer matches `backend/pyproject.toml`.
+Set `DATABASE_URL` first, for example `postgresql+psycopg://stepping:stepping@localhost:5432/stepping_stones` with `docker compose up -d db`. On Windows, `uv run migrate` and `uv run serve` fail outside Docker: psycopg's async mode does not support Windows' default event loop. Use the Compose commands above instead.
 
-Point `DATABASE_URL` at PostgreSQL 18 before `uv run migrate`. The first migrate creates `app_meta`; a second run exits 0 and does not change the schema. Migrate does not drop data and does not start the API.
-
-`uv run analyze` is an explicit post-call command: it never runs while the UI
-loads a page. It needs `OPENAI_API_KEY`, then accepts exactly one selector:
-`--call-id ID`, `--call-type TYPE`, or `--all`. It writes step results and call
-totals atomically per call. The checked-in JSON under
-`backend/tests/fixtures/openai_decisions/` is test/debug data only; it is never
-loaded into PostgreSQL.
-
-A quick path that starts only the database in Docker, then migrates from the host:
+Frontend, from `frontend/`:
 
 ```bash
-docker compose up -d db
-cd backend
-export DATABASE_URL=postgresql+psycopg://stepping:stepping@localhost:5432/stepping_stones
-uv sync
-uv run migrate
-uv run serve
-```
-
-### Frontend on the host (optional)
-
-```bash
-cd frontend
 npm install
-npm run dev
+npm run dev              # http://localhost:5173
+npm test                 # Vitest
+npm run lint             # tsc --noEmit
 ```
-
-Set `VITE_API_URL` to the API base URL if it is not `http://localhost:8000`. The frontend stays on npm; there is no uv command for `frontend/`.
-
-Other frontend settings (in `.env` for Compose, or in your shell):
-
-| Setting | What it does |
-| --- | --- |
-| `VITE_SAMPLE_DATA=true` | Screens that load through `src/gateway.ts` get example answers instead of calling the API. Use it to build a screen before its endpoint exists. |
-| `VITE_AGENT_NAME`, `VITE_AGENT_ROLE` | Name and role at the bottom of the left menu. The name shows "Agent" when unset. |
-
-Frontend checks: `npm test` runs the unit tests and `npm run lint` type-checks the code.
 
 ## Code architecture
 
-The repository is split by deployable part (backend, frontend), and each part is organised by Clean Architecture layers.
+The repository is split by deployable parts (backend, frontend), and each part is organised by Clean Architecture layers.
 
 ### Repository layout
 
