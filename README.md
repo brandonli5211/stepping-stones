@@ -27,6 +27,8 @@ Contact centres only review about **1–2% of calls by hand** (ICMI, via [Founde
 | Evaluator model | OpenAI Decisions API | OpenAI |
 | `POST /calls/{id}` model | Ollama | Host machine |
 
+All components run locally under Docker Compose. External calls go only to OpenAI (evaluator) and to a local Ollama server (`POST /calls/{id}`).
+
 ### Data flow
 
 ```mermaid
