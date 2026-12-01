@@ -14,17 +14,64 @@ Contact centres only review about **1–2% of calls by hand** (ICMI, via [Founde
 
 ---
 
-## Tech stack
+## System architecture
 
-| Piece | What it is | Why it is here |
+### Components
+
+| Component | Technology | Runs in | Address |
+| --- | --- | --- | --- |
+| Web app | React 18, TypeScript, Vite 5, Tailwind CSS 4, shadcn/ui | `frontend` container (Vite dev server) | http://localhost:5173 |
+| API | Python 3.12, FastAPI, Uvicorn | `backend` container | http://localhost:8000 (OpenAPI at `/docs`) |
+| Database | PostgreSQL 18, SQLAlchemy 2 (async, psycopg 3), Alembic | `db` container | `localhost:5432` |
+| Evaluator | Python CLI (`uv run analyze`) | Run on demand, not part of the API process | n/a |
+| External model (evaluator) | OpenAI Decisions API (`POST /v1/decisions`) | OpenAI | Requires API key |
+| External model (`POST /calls/{id}`) | Ollama | Host machine | `OLLAMA_HOST`, default `http://host.docker.internal:11434` |
+
+All services are started by `docker-compose.yml`. The backend container runs `uv run migrate` (Alembic) and then `uv run serve`. The stack runs locally.
+
+### Data flow
+
+```mermaid
+flowchart LR
+    B[Browser] -->|HTTP| W[Web app]
+    W -->|GET /calls, /calls/id, /progress, /procedures| API[FastAPI]
+    API -->|async SQLAlchemy| DB[(PostgreSQL 18)]
+    L[load_calls<br/>apply-demo-results] -->|insert calls, steps| DB
+    E[analyze CLI] -->|read call + procedure,<br/>write step results| DB
+    E -->|POST /v1/decisions| O[OpenAI]
+    API -->|POST /calls/id| OL[Ollama]
+```
+
+- Transcripts and metadata are loaded into PostgreSQL by `load_calls` from HarperValleyBank JSON files. Procedures (steps, points, checks) are read from `docs/procedures/schema3/`.
+- `uv run analyze` evaluates stored calls one step at a time. The model returns a choice and a confidence for each question. The domain rules in `domain/ordered_evaluation.py` derive each step's status (completed, wrong, missed, under review) and the score. Each call's results are written in one transaction.
+- The web app reads saved results. It does not compute statuses or scores and has no database access.
+
+### Clean Architecture (backend)
+
+Dependencies point inward. Inner layers do not import FastAPI, SQLAlchemy, Alembic, HTTP clients or UI code.
+
+```mermaid
+flowchart RL
+    I[infrastructure/<br/>composition, CLI commands, settings, clock] --> AD
+    AD[adapters/<br/>http · persistence · llm · files · command] --> APP
+    APP[application/<br/>use cases + ports.py] --> D[domain/<br/>entities and rules]
+```
+
+| Layer | Path | Contents |
 | --- | --- | --- |
-| React + Vite | The agent screen, at http://localhost:5173 | The UI stays a client. It shows the result. It does not decide if a step was completed. |
-| FastAPI | The API, at http://localhost:8000/docs | Loading calls, checking steps, scoring, and the API are all Python. `/docs` lists every endpoint. |
-| PostgreSQL 18 | The database | A transcript is one nested document. Progress questions are filters: this agent, this task type, this step. SQL does both. Postgres can still store loose JSON. |
-| uv | The only Python installer | Backend dependencies install from `backend/uv.lock`. The frontend still installs with npm. |
-| Docker Compose | Starts all three | One command for local development. The API process is `uv run serve`. |
+| Domain | `backend/app/domain/` | Entities and pure rules: `call_list`, `call_detail`, `progress`, `procedure_list`, `ordered_evaluation`, `call_analysis`, `demo_results`, `app_meta` |
+| Application | `backend/app/application/` | One module per use case (`list_calls`, `get_call_detail`, `get_progress`, `list_procedures`, `evaluate_ordered_call`, `analyze_call`, `apply_demo_results`, `check_health`) and `ports.py` (protocols such as `CallListReader`, `OrderedCallStore`, `StepDecisionModel`, `Clock`) |
+| Adapters | `backend/app/adapters/` | `http/` (FastAPI routers), `persistence/` (SQLAlchemy implementations of the ports), `llm/` (OpenAI Decisions, Ollama), `files/` (procedure and results files), `command/` (CLI presenters) |
+| Infrastructure | `backend/app/infrastructure/` and `main.py` | Composition root, environment settings, clock (`DEMO_TODAY`), `serve` / `migrate` / `test` / `analyze` commands |
 
-Python was chosen over a second Java service because the product is a checker. The rubric and the service that explains it should be the same code.
+A request such as `GET /calls` passes through: router (`adapters/http/calls.py`) → use case (`application/list_calls.py`) → port (`CallListReader`) → SQLAlchemy reader (`adapters/persistence/`) → PostgreSQL.
+
+The frontend follows the same split per screen (`callDetail/`, `progress/`, `procedures/`): `entities` → `interactor` (use case) → `dataAccess` / `api` (adapter) → `presenter` and `viewModel` → React page.
+
+### Package management
+
+- Python dependencies: uv, locked in `backend/uv.lock`.
+- JavaScript dependencies: npm, locked in `frontend/package-lock.json`.
 
 ## Setup and run
 
