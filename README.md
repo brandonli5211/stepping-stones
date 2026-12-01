@@ -1,10 +1,16 @@
 # Stepping Stones
 
-Post-call coaching for contact-centre agents. After a templated call, it shows which required steps the agent completed, which ones they missed, and a score.
+Post-call coaching for contact-centre agents: after each call, Stepping Stones shows which required steps the agent completed, which they got wrong, the exact line in the call that proves it, and a score.
 
-**TOo BAD** · UofT FTL Cohort 9 × Genesys
+**TOo BAD** - UofT FTL × Genesys
 
-The app runs as **React → FastAPI → PostgreSQL**. That replaces the first proof of concept (Python → MongoDB → Java Spring Boot → React).
+## The problem
+
+A call can be polite, quick, and rated 10 out of 10, and still go wrong. In one HarperValleyBank call, the caller asked to pay **$122**; the agent logged **$422** and never read it back. 
+
+Contact centres only review about **1–2% of calls by hand** (ICMI, via [Foundever](https://foundever.com/blog/more-coverage-better-coaching-the-case-for-full-interaction-qa/)), so most mistakes are found too late. Customer ratings show how a call felt, not whether the agent followed the process, and the agent who never hears about the mistake will repeat the mistake.
+
+**Problem statement:** contact-centre agents need specific, timely, trustworthy feedback on whether they followed required steps of a call, not just the few a person has time to review but on every call.
 
 ---
 
