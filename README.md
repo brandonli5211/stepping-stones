@@ -6,28 +6,29 @@ Post-call coaching for contact-centre agents: after each call, Stepping Stones s
 
 ## The problem
 
-A call can be polite, quick, and rated 10 out of 10, and still go wrong. In one HarperValleyBank call, the caller asked to pay **$122**; the agent logged **$422** and never read it back. 
+A call can be polite and still break the process. In the demo transfer, the caller asked to move $114 from checking to savings. The agent logged the opposite direction and read that back. A customer-satisfaction score would not catch it.
 
-Contact centres only review about **1–2% of calls by hand** (ICMI, via [Foundever](https://foundever.com/blog/more-coverage-better-coaching-the-case-for-full-interaction-qa/)), so most mistakes are found too late. Customer ratings show how a call felt, not whether the agent followed the process, and the agent who never hears about the mistake will repeat the mistake.
+Contact centres only review about **1–2% of calls by hand** (ICMI, via [Foundever](https://foundever.com/blog/more-coverage-better-coaching-the-case-for-full-interaction-qa/)), so most mistakes are found too late. Customer ratings show how a call felt, not whether the agent followed the process, and the agent who never hears about the mistake will repeat it.
 
-**Problem statement:** contact-centre agents need specific, timely, trustworthy feedback on whether they followed required steps of a call, not just the few a person has time to review but on every call.
+**Problem statement:** contact-centre agents need specific, timely feedback on whether they followed the required steps of a call, on every call, not only the few a person has time to review.
 
 ---
 
 ## System architecture
 
+The app runs locally. Nothing in this repo is deployed to a shared host.
+
 ### Components
 
-| Component | Technology | Runs in |
+| Component | Technology | Where it runs |
 | --- | --- | --- |
-| Web app | React 18, TypeScript, Vite 5, Tailwind CSS 4, shadcn/ui | `frontend` container |
-| API | Python 3.12, FastAPI, Uvicorn | `backend` container |
-| Database | PostgreSQL 18, SQLAlchemy 2 (async, psycopg 3), Alembic | `db` container |
-| Evaluator | Python CLI (`uv run analyze`), not part of the API process | On demand |
-| Evaluator model | OpenAI Decisions API | OpenAI |
-| `POST /calls/{id}` model | Ollama | Host machine |
+| Web app | React 18, TypeScript, Vite 5, Tailwind CSS 4, shadcn/ui | `frontend` container, http://localhost:5173 |
+| API | Python 3.12, FastAPI, Uvicorn | `backend` container, http://localhost:8000 |
+| Database | PostgreSQL 18, SQLAlchemy 2 (async, psycopg 3), Alembic | `db` container, localhost:5432 |
+| Evaluator | `uv run analyze`, a separate command | On demand, against the same database |
+| Evaluator model | OpenAI Decisions API | OpenAI, only when that command runs |
 
-All components run locally under Docker Compose. External calls go only to OpenAI (evaluator) and to a local Ollama server (`POST /calls/{id}`).
+Opening a screen does not call a model. `POST /calls/{id}` is an unsaved preview that can talk to a local Ollama server. The screens do not use it, and it does not write a score.
 
 ### Data flow
 
@@ -36,19 +37,17 @@ flowchart LR
     B[Browser] -->|HTTP| W[Web app]
     W -->|GET /calls, /calls/id, /progress, /procedures| API[FastAPI]
     API -->|async SQLAlchemy| DB[(PostgreSQL 18)]
-    L[load_calls<br/>apply-demo-results] -->|insert calls, steps| DB
-    E[analyze CLI] -->|read call + procedure,<br/>write step results| DB
+    L[load_calls and apply-demo-results] -->|insert calls and labelled steps| DB
+    E[analyze CLI] -->|read call and procedure, write step results| DB
     E -->|POST /v1/decisions| O[OpenAI]
-    API -->|POST /calls/id| OL[Ollama]
 ```
 
-- Transcripts and metadata are loaded into PostgreSQL by `load_calls` from HarperValleyBank JSON files. Procedures (steps, points, checks) are read from `docs/procedures/schema3/`.
-- `uv run analyze` evaluates stored calls one step at a time. The model returns a choice and a confidence for each question. The domain rules in `domain/ordered_evaluation.py` derive each step's status (completed, wrong, missed, under review) and the score. Each call's results are written in one transaction.
-- The web app reads saved results. It does not compute statuses or scores and has no database access.
+- `load_calls` reads HarperValleyBank JSON into PostgreSQL. Procedures (steps, points, checks) come from `docs/procedures/schema3/`. There are eight call types.
+- `apply-demo-results` writes the hand-labelled step results for the 48 demo calls. The score is computed from those steps.
+- `uv run analyze` asks OpenAI Decisions one question at a time. The rules in `domain/ordered_evaluation.py` turn each answer into a status (completed, wrong, missed, under review) and the score, then write that call in one transaction.
+- The web app reads what was saved. It does not decide a status or a score, and it has no database connection.
 
 ## Setup and run
-
-The stack runs locally with Docker Compose.
 
 ### Prerequisites
 
@@ -57,7 +56,7 @@ The stack runs locally with Docker Compose.
 | [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or Docker Engine + Compose v2) | Running the stack | Yes |
 | [uv](https://docs.astral.sh/uv/) 0.11.32 | Backend commands on the host | Only outside Docker |
 | Node.js 20+ and npm | Frontend commands on the host | Only outside Docker |
-| OpenAI API key | `uv run analyze` | Only to evaluate calls |
+| OpenAI API key | `uv run analyze` | Only to evaluate calls with the model |
 
 ### 1. Start the stack
 
@@ -73,7 +72,7 @@ The backend container applies the Alembic migrations (`uv run migrate`) and then
 | --- | --- |
 | Web app | http://localhost:5173 |
 | API (OpenAPI docs) | http://localhost:8000/docs |
-| Health check | http://localhost:8000/api/health → `{"status":"ok","database":"connected"}` |
+| Health check | http://localhost:8000/api/health |
 | PostgreSQL | `localhost:5432` |
 
 ```bash
@@ -86,22 +85,35 @@ If port 8000 or 5432 is taken, copy `.env.example` to `.env` and set `BACKEND_PO
 
 ### 2. Load the demo data
 
-A fresh database has no calls. To load the 48 demo calls and their step results, run these from the repository root while the stack is running:
+A fresh database has no calls. From the repository root, while the stack is running:
 
 ```bash
 docker compose run --rm -v ./sample:/sample backend uv run python -m app.load_calls /sample/demo_48 --demo-results
 docker compose run --rm -v ./sample:/sample backend uv run apply-demo-results /sample/demo_48/results.csv --rules-dir /docs/procedures/schema3
 ```
 
-Calls already in the database are skipped.
+The first command loads the 48 calls. The second replaces their steps with the labelled sheet. Calls already stored are skipped. Neither command calls the model.
 
-### 3. Evaluate calls with the model (optional)
+The sheet dates are in October 2026, inside an eight-week window that ends in December 2026. If My calls is empty because those dates are now outside the window, reload with `--spread-days 42` on the first command.
+
+### 3. What to show
+
+Open http://localhost:5173. The screens show the labelled results.
+
+1. **My calls.** This week's completion, and a stone for each step on each call.
+2. **The transfer.** Open the 7 October transfer, demo id HVB-DEMO-06. The caller asked for $114 from checking to savings. The agent logged and read back savings to checking. The labelled result is 45. The wrong step quotes the agent at about 0:33: "okay and that was from your savings to your checking account".
+3. **Procedures.** The required steps for that task type.
+4. **Progress.** Completion over the last eight weeks, and the steps missed most often.
+
+### 4. Evaluate with the model (optional)
+
+The demo above does not need an API key. To rescore one stored call, put `OPENAI_API_KEY` in the shell and pass the id from that call's URL. `--force` replaces the labelled result. One live run of HVB-DEMO-06 scored 55, not 45.
 
 ```bash
-docker compose run --rm -e OPENAI_API_KEY=sk-... backend uv run analyze --call-id 12
+docker compose run --rm -e OPENAI_API_KEY backend uv run analyze --call-id ID --force
 ```
 
-`analyze` takes one of `--call-id ID`, `--call-type TYPE` or `--all`. `--force` replaces an existing result. `OPENAI_BASE_URL` overrides the API address. The JSON in `backend/tests/fixtures/openai_decisions/` is test data and is never loaded into PostgreSQL.
+`analyze` takes one of `--call-id ID`, `--call-type TYPE`, or `--all`. `OPENAI_BASE_URL` overrides the API address. The JSON in `backend/tests/fixtures/openai_decisions/` is test data and is never loaded into PostgreSQL.
 
 ### Configuration
 
@@ -110,10 +122,10 @@ docker compose run --rm -e OPENAI_API_KEY=sk-... backend uv run analyze --call-i
 | `BACKEND_PORT`, `POSTGRES_PORT` | Compose | `8000`, `5432` | Host ports |
 | `DATABASE_URL` | Backend | Set by Compose | PostgreSQL connection |
 | `DEMO_TODAY` | Backend | unset (system clock) | Fixed "today" for the demo |
-| `OPENAI_API_KEY`, `OPENAI_BASE_URL` | `uv run analyze` | unset, `https://api.openai.com` | Evaluator model access |
-| `OLLAMA_HOST`, `OLLAMA_MODEL` | `POST /calls/{id}` | `http://host.docker.internal:11434`, `deepseek-r1:8b` | Ollama model access |
+| `OPENAI_API_KEY`, `OPENAI_BASE_URL` | `uv run analyze` | unset, `https://api.openai.com` | Evaluator model access. Screens never read the key |
+| `OLLAMA_HOST`, `OLLAMA_MODEL` | `POST /calls/{id}` only | `http://host.docker.internal:11434`, `deepseek-r1:8b` | Unsaved preview. Not used by the screens |
 | `VITE_API_URL` | Frontend | `http://localhost:8000` | API address |
-| `VITE_SAMPLE_DATA` | Frontend | `false` | `true` serves example responses from `src/gateway.ts` |
+| `VITE_SAMPLE_DATA` | Frontend | `false` | `true` serves example responses from `src/gateway.ts` and does not use the database |
 | `VITE_AGENT_NAME`, `VITE_AGENT_ROLE` | Frontend | unset ("Agent") | Name and role in the menu |
 
 ### Running parts on the host (optional)
@@ -140,14 +152,14 @@ npm run lint             # tsc --noEmit
 
 ## Code architecture
 
-The repository is split by deployable parts (backend, frontend), and each part is organised by Clean Architecture layers.
+The repository is split by deployable part (`backend/`, `frontend/`). Inside each part, code is organised by Clean Architecture layer. Dependencies point inward.
 
 ### Repository layout
 
 ```
 backend/                 FastAPI service, Python 3.12, managed with uv
   app/
-    domain/ application/ adapters/ infrastructure/   layers, see Clean Architecture below
+    domain/ application/ adapters/ infrastructure/   layers, see below
     main.py              FastAPI app; registers the routers
     models.py            SQLAlchemy table mappings (used by adapters/persistence)
     call_parse.py        parses one HarperValleyBank call
@@ -157,12 +169,12 @@ backend/                 FastAPI service, Python 3.12, managed with uv
   pyproject.toml, uv.lock
 frontend/                React + TypeScript app, managed with npm
   src/
-    callDetail/          call detail screen (layered, see below)
+    callDetail/          call review screen (layered)
     progress/            progress screen (layered)
     procedures/          procedures screen (layered)
-    CallsPage.tsx        My calls screen
+    CallsPage.tsx        My calls screen (not layered; loads through api.js)
     App.tsx              shell: menu, routing between screens
-    domain.ts            shared types and constants (statuses, screens, menu)
+    domain.ts            shared display types (statuses, screens, menu)
     application.ts       resolveShellView use case, ApiGateway port, ApiError
     gateway.ts           ApiGateway adapter (HTTP or sample data)
     components/          shared UI pieces; components/ui/ holds shadcn/ui primitives
@@ -171,13 +183,14 @@ sample/                  HarperValleyBank subsets: calls_sample_56/, demo_48/ (+
 specs/                   Spec Kit features: spec.md, plan.md, tasks.md per feature
 .specify/                Spec Kit configuration and the project constitution
 docker-compose.yml       db, backend and frontend services
+LICENSE, NOTICE          MIT for this repo's code; CC BY 4.0 for sample/
 ```
 
-`models.py`, `call_parse.py` and `load_calls.py` are past files bot in the layered layout and sit under `app/`.
+`models.py`, `call_parse.py`, and `load_calls.py` sit under `app/` instead of in a layer folder. `CallsPage.tsx` is the screen that does not use the folder pattern below.
 
 ### Clean Architecture (backend)
 
-Dependencies point inward. Inner layers do not import FastAPI, SQLAlchemy, Alembic, HTTP clients or UI code.
+Inner layers do not import FastAPI, SQLAlchemy, Alembic, HTTP clients, or UI code.
 
 ```mermaid
 flowchart RL
@@ -189,19 +202,21 @@ flowchart RL
 | Layer | Path | Contents |
 | --- | --- | --- |
 | Domain | `backend/app/domain/` | Entities and pure rules: `call_list`, `call_detail`, `progress`, `procedure_list`, `ordered_evaluation`, `call_analysis`, `demo_results`, `app_meta` |
-| Application | `backend/app/application/` | One module per use case (`list_calls`, `get_call_detail`, `get_progress`, `list_procedures`, `evaluate_ordered_call`, `analyze_call`, `apply_demo_results`, `check_health`) and `ports.py` (protocols such as `CallListReader`, `OrderedCallStore`, `StepDecisionModel`, `Clock`) |
-| Adapters | `backend/app/adapters/` | `http/` (FastAPI routers), `persistence/` (SQLAlchemy implementations of the ports), `llm/` (OpenAI Decisions, Ollama), `files/` (procedure and results files), `command/` (CLI presenters) |
+| Application | `backend/app/application/` | One module per use case (`list_calls`, `get_call_detail`, `get_progress`, `list_procedures`, `evaluate_ordered_call`, `analyze_call`, `apply_demo_results`, `check_health`) and `ports.py` |
+| Adapters | `backend/app/adapters/` | `http/` (FastAPI routers), `persistence/` (SQLAlchemy implementations of the ports), `llm/` (OpenAI Decisions, and the unused Ollama preview), `files/`, `command/` |
 | Infrastructure | `backend/app/infrastructure/` and `main.py` | Composition root, environment settings, clock (`DEMO_TODAY`), `serve` / `migrate` / `test` / `analyze` commands |
 
 A request such as `GET /calls` passes through: router (`adapters/http/calls.py`) → use case (`application/list_calls.py`) → port (`CallListReader`) → SQLAlchemy reader (`adapters/persistence/`) → PostgreSQL.
 
+Use cases depend on those ports, not on a framework. That is dependency inversion. The routers, the database readers, and the model clients are adapters: each implements a port. Replacing the model means a new adapter for `StepDecisionModel`. The scoring rules stay where they are.
+
 ### Frontend screen structure
 
-Each screen folder (`callDetail/`, `progress/`, `procedures/`) uses the same files:
+`callDetail/`, `progress/`, and `procedures/` each use the same files:
 
 | File | Layer | Role |
 | --- | --- | --- |
-| `entities.ts` | Domain | Types and rules for the screen |
+| `entities.ts` | Domain | Types the screen displays |
 | `inputData.ts`, `inputBoundary.ts` | Application | What a controller may request |
 | `interactor.ts` | Application | The use case |
 | `outputData.ts`, `outputBoundary.ts` | Application | What the use case hands to a presenter |
@@ -211,7 +226,7 @@ Each screen folder (`callDetail/`, `progress/`, `procedures/`) uses the same fil
 | `compose.ts` | Composition | Wires the pieces together |
 | `<Screen>Page.tsx`, `parts.tsx` | UI | React components; render the view model only |
 
-`callDetail/layering.test.ts` checks that inner files do not import outer ones.
+Each of those folders has a layering test so inner files do not import outer ones. My calls is the exception: `CallsPage.tsx` calls `api.js` and formats the list itself. It still only displays the score the API returned.
 
 ### Naming conventions
 
@@ -223,17 +238,17 @@ Each screen folder (`callDetail/`, `progress/`, `procedures/`) uses the same fil
 | Frontend tests | Next to the file they test, `<file>.test.ts(x)` | `interactor.test.ts` |
 | Alembic migrations | `NNN_description.py` | `002_create_call_tables.py` |
 | Procedures | One file per call type, `snake_case` | `transfer_money.json` |
-| Spec Kit features | `specs/NNN-short-name/` | `specs/002-app-shell/` |
-| Git branches | `type/issue-number-short-name`; types `feat`, `fix`, `docs`, `chore` | `docs/67-redo-readme` |
+| Spec Kit features | `specs/NNN-short-name/` | `specs/009-step-panel/` |
+| Git branches | `type/issue-number-short-name`; types `feat`, `fix`, `docs`, `chore` | `docs/41-readme` |
 
 ## User guide
 
-**Persona: Jonathan, contact-centre agent.** After his calls, he wants to know which required steps he got wrong and what to do differently next time.
+**Persona: a contact-centre agent, after a shift.** They want to know which required step went wrong and what to do on the next call.
 
-1. **My calls:** this week's completion rate and every recent call, with a stone per step (completed, missed, wrong, under review). Filter by call type or **Has missed steps**, and select a call to open it.
-2. **Call review:** the call's score and band (On track, Getting there, Focus here), each required step with the points it cost, and the transcript turn that proves it. Select a step to see a coaching tip under **This step**.
-3. **Progress:** completion for each of the last 8 weeks, by call type, and the **Steps you skip most**.
-4. **Procedures:** the required steps for each call type, to review before a call.
+1. **My calls.** This week's completion rate, and every recent call with a stone per step (completed, missed, wrong, under review). Filter by call type or **Has missed steps**, then open a call.
+2. **Call review.** The score and its band (On track 85–100, Getting there 60–84, Focus here under 60), each required step with the points it cost, and the transcript turn that proves it. Select a step for the coaching line under **This step**.
+3. **Progress.** Completion for each of the last 8 weeks, by call type, and the steps skipped most often.
+4. **Procedures.** The required steps for a call type, to read before the next call.
 
 ## Team
 
@@ -241,18 +256,19 @@ Each screen folder (`callDetail/`, `progress/`, `procedures/`) uses the same fil
 | --- | --- | --- |
 | Brandon Li | Backend foundation (uv, Alembic, PostgreSQL 18), Clean Architecture setup, Spec Kit constitution, call detail step panel | [@brandonli5211](https://github.com/brandonli5211) |
 | Diego Figarella | OpenAI evaluator and template scoring, Procedures page, My calls UI | [@DiegoFigarella](https://github.com/DiegoFigarella) |
-| Ozan Timur | Dataset and demo data, `/calls`, `/progress` and analyze API, Progress screen, licensing | [@ozantimur](https://github.com/ozantimur) |
+| Ozan Timur | Dataset and demo data, call list, progress API and screen, licensing | [@ozantimur](https://github.com/ozantimur) |
 | Anton Olenin | Call detail page (presenter, view model, transcript, score panel) and its routing | [@thlasagna](https://github.com/thlasagna) |
-| Tugra Canbaz | App shell, navigation and shared UI components (TypeScript, Tailwind, shadcn/ui) | [@TroubleVaser](https://github.com/TroubleVaser) |
+| Tugra Canbaz | App shell, navigation, shared UI components, and this README | [@TroubleVaser](https://github.com/TroubleVaser) |
 
 ## Links
 
 - Team repo: https://github.com/brandonli5211/stepping-stones
 - Figma: [Stepping Stones — UI Mockup](https://www.figma.com/design/tgQYPY631Tg5njDsoBYGNJ/Stepping-Stones-%E2%80%94-UI-Mockup?node-id=12-99)
 - Dataset: https://github.com/cricketclub/gridspace-stanford-harper-valley
+- License: [LICENSE](LICENSE) (MIT for this repo's code), [NOTICE](NOTICE)
 
 ## Dataset
 
-HarperValleyBank is released under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The transcript and metadata files under `sample/` are a subset of it.
+The calls are role-play, not real customers. HarperValleyBank has eight task types. The files under `sample/` are a subset, released under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). This repo's own code is MIT. See [NOTICE](NOTICE).
 
 > Mike Wu, Jonathan Nafziger, Anthony Scodary, and Andrew Maas. 2020. *HarperValleyBank: A Domain-Specific Spoken Dialog Corpus.* arXiv:2010.13929. https://arxiv.org/abs/2010.13929
