@@ -42,7 +42,7 @@ export function Stone({ status, label, size = 26, showLabel = false }: {
   const text = label ?? STATUS_LABELS[known];
   return (
     <span className="inline-flex items-center gap-2" title={text} data-status={known}>
-      <svg viewBox={VIEWBOX} width={size} height={(size * 26) / 40} className="overflow-visible drop-shadow-sm" aria-hidden="true">
+      <svg viewBox={VIEWBOX} width={size} height={(size * 26) / 40} className="overflow-visible" aria-hidden="true">
         <use href="#stone" className={`${look.face} stroke-[1.2]`} />
         {look.detail && (
           <use href={look.detail} className={known === "wrong" ? "stroke-white stroke-2" : "stroke-bad stroke-[1.4]"} />
@@ -77,7 +77,7 @@ export function StoneLoader({ message }: { message: string }) {
                 width={active ? 72 : 52}
                 height={active ? 46 : 34}
                 data-active={active ? "true" : "false"}
-                className={`relative overflow-visible drop-shadow-md ${active ? "stone-ripple" : "opacity-90"}`}
+                className={`relative overflow-visible drop-shadow-md ${active ? "stone-pulse" : "opacity-90"}`}
               >
                 <use href="#stone" className={active ? "fill-brand stroke-brand stroke-[1.2]" : "fill-white stroke-review stroke-[1.2]"} />
               </svg>
