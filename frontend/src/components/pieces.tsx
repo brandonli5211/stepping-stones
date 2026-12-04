@@ -53,6 +53,44 @@ export function Stone({ status, label, size = 26, showLabel = false }: {
   );
 }
 
+// Five stones, the middle one active. The screen's own sentence stays for assistive technology.
+const PATH_LIFTS = [0, 18, 36, 18, 0];
+const ACTIVE_STONE = 2;
+export const FINDING_FOOTING = "Finding your footing…";
+
+export function StoneLoader({ message }: { message: string }) {
+  return (
+    <div role="status" className="flex flex-col items-center gap-5 py-16">
+      <div className="flex items-end gap-4" aria-hidden="true">
+        {PATH_LIFTS.map((lift, index) => {
+          const active = index === ACTIVE_STONE;
+          return (
+            <span key={index} className="relative grid place-items-center" style={{ marginBottom: lift }}>
+              {active && (
+                <>
+                  <span className="stone-ripple absolute h-16 w-24 rounded-[50%] border-2 border-brand/35" />
+                  <span className="stone-ripple absolute h-24 w-36 rounded-[50%] border border-brand/20 [animation-delay:200ms]" />
+                </>
+              )}
+              <svg
+                viewBox={VIEWBOX}
+                width={active ? 72 : 52}
+                height={active ? 46 : 34}
+                data-active={active ? "true" : "false"}
+                className={`relative overflow-visible drop-shadow-md ${active ? "stone-pulse" : "opacity-90"}`}
+              >
+                <use href="#stone" className={active ? "fill-brand stroke-brand stroke-[1.2]" : "fill-white stroke-review stroke-[1.2]"} />
+              </svg>
+            </span>
+          );
+        })}
+      </div>
+      <p className="text-base font-medium text-brand">{FINDING_FOOTING}</p>
+      <p className="sr-only">{message}</p>
+    </div>
+  );
+}
+
 export function StatusLegend() {
   return (
     <div className="flex flex-wrap gap-x-5 gap-y-2" aria-label="Stone key">
