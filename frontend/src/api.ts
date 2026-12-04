@@ -4,8 +4,10 @@ const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 const AGENT_ID = import.meta.env.VITE_AGENT_ID;
 const WEEKS = import.meta.env.VITE_WEEKS;
 
-export async function fetchCalls({ callType, hasMissed, limit = 10 } = {}) {
-  const params = new URLSearchParams({ limit });
+export type CallFilters = { callType?: string; hasMissed?: boolean; limit?: number };
+
+export async function fetchCalls({ callType, hasMissed, limit = 10 }: CallFilters = {}) {
+  const params = new URLSearchParams({ limit: String(limit) });
   if (callType) params.set("call_type", callType);
   if (hasMissed) params.set("has_missed", "true");
   if (AGENT_ID) params.set("agent_id", AGENT_ID);
