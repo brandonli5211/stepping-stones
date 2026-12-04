@@ -9,8 +9,8 @@ beforeEach(() => {
 });
 
 const marked = () => screen.getByRole("link", { current: "page" }).textContent;
-// the calls page shows its own "could not load" alert once its fetch fails
-const callsPageSettled = () => screen.findByText(/Could not load calls/);
+// the calls page shows its own "couldn't load your calls" alert once its fetch fails
+const callsPageSettled = () => screen.findByRole("heading", { name: "Couldn't load your calls" });
 
 test("menu click switches screen and marked item", async () => {
   render(<App />);
