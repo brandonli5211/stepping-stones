@@ -92,9 +92,15 @@ docker compose run --rm -v ./sample:/sample backend uv run python -m app.load_ca
 docker compose run --rm -v ./sample:/sample backend uv run apply-demo-results /sample/demo_48/results.csv --rules-dir /docs/procedures/schema3
 ```
 
-The first command loads the 48 calls. The second replaces their steps with the labelled sheet. Calls already stored are skipped. Neither command calls the model.
+The first command loads the 48 calls. The second replaces their steps with the labelled sheet and writes each call's date from that sheet (18 August to 9 October 2026). Calls already stored are skipped. Neither command calls the model.
 
-The sheet dates are in October 2026, inside an eight-week window that ends in December 2026. If My calls is empty because those dates are now outside the window, reload with `--spread-days 42` on the first command.
+Those sheet dates fall outside an eight-week window that ends on today's calendar. Start the API with the demo clock so My calls and Progress see them:
+
+```bash
+DEMO_TODAY=2026-10-09T23:59:59+00:00 docker compose up --build
+```
+
+Do not rely on `--spread-days` after `apply-demo-results`: the sheet dates are written back onto every call.
 
 ### 3. What to show
 
@@ -121,7 +127,7 @@ docker compose run --rm -e OPENAI_API_KEY backend uv run analyze --call-id ID --
 | --- | --- | --- | --- |
 | `BACKEND_PORT`, `POSTGRES_PORT` | Compose | `8000`, `5432` | Host ports |
 | `DATABASE_URL` | Backend | Set by Compose | PostgreSQL connection |
-| `DEMO_TODAY` | Backend | unset (system clock) | Fixed "today" for the demo |
+| `DEMO_TODAY` | Backend | unset (system clock) | Fixed "today" for the demo. Use `2026-10-09T23:59:59+00:00` with the labelled sheet |
 | `OPENAI_API_KEY`, `OPENAI_BASE_URL` | `uv run analyze` | unset, `https://api.openai.com` | Evaluator model access. Screens never read the key |
 | `OLLAMA_HOST`, `OLLAMA_MODEL` | `POST /calls/{id}` only | `http://host.docker.internal:11434`, `deepseek-r1:8b` | Unsaved preview. Not used by the screens |
 | `VITE_API_URL` | Frontend | `http://localhost:8000` | API address |
@@ -172,7 +178,7 @@ frontend/                React + TypeScript app, managed with npm
     callDetail/          call review screen (layered)
     progress/            progress screen (layered)
     procedures/          procedures screen (layered)
-    CallsPage.tsx        My calls screen (not layered; loads through api.js)
+    CallsPage.tsx        My calls screen (not layered; loads through its api helper)
     App.tsx              shell: menu, routing between screens
     domain.ts            shared display types (statuses, screens, menu)
     application.ts       resolveShellView use case, ApiGateway port, ApiError
@@ -226,7 +232,7 @@ Use cases depend on those ports, not on a framework. That is dependency inversio
 | `compose.ts` | Composition | Wires the pieces together |
 | `<Screen>Page.tsx`, `parts.tsx` | UI | React components; render the view model only |
 
-Each of those folders has a layering test so inner files do not import outer ones. My calls is the exception: `CallsPage.tsx` calls `api.js` and formats the list itself. It still only displays the score the API returned.
+Each of those folders has a layering test so inner files do not import outer ones. My calls is the exception: `CallsPage.tsx` calls its `api` helper and formats the list itself. It still only displays the score the API returned.
 
 ### Naming conventions
 
@@ -257,7 +263,7 @@ Each of those folders has a layering test so inner files do not import outer one
 | Brandon Li | Backend foundation (uv, Alembic, PostgreSQL 18), Clean Architecture setup, Spec Kit constitution, call detail step panel | [@brandonli5211](https://github.com/brandonli5211) |
 | Diego Figarella | OpenAI evaluator and template scoring, Procedures page, My calls UI | [@DiegoFigarella](https://github.com/DiegoFigarella) |
 | Ozan Timur | Dataset and demo data, call list, progress API and screen, licensing | [@ozantimur](https://github.com/ozantimur) |
-| Anton Olenin | Call detail page (presenter, view model, transcript, score panel) and its routing | [@thlasagna](https://github.com/thlasagna) |
+| Anton Olenin | Call detail API and page (`GET /calls/{id}`, transcript, score panel, flags) | [@thlasagna](https://github.com/thlasagna) |
 | Tugra Canbaz | App shell, navigation, shared UI components, and this README | [@TroubleVaser](https://github.com/TroubleVaser) |
 
 ## Links
